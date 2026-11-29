@@ -29,7 +29,7 @@ class Action{
     }
 
     
-    // Prints the stdout of a command. Fails the job when the command failed, else prints stderr as a warning
+    // Prints the stdout of a command. Throws an Error when the command failed, else prints stderr as a warning
     printCommandOutput(command){
         if(command.stdout){
             console.log(command.stdout)
@@ -38,7 +38,7 @@ class Action{
         const failure = failureMessage(command)
         if(failure){
             console.log('FAILURE')
-            core.setFailed(failure)
+            throw new Error(failure)
         }else{
             console.log('OK')
             if(command.stderr){
@@ -72,8 +72,7 @@ class Action{
     // Downloads an icon
     downloadIcon(){
         if(!this.icon_dst){
-            core.error('You provided an icon source but no destination, won\'t be able to pack your nuget!')
-            core.setFailed('Please provide a destination for your icon')
+            throw new Error('You provided an icon source but no destination. Please provide a destination for your icon, else the nuget cannot be packed.')
         }else{
             var downloadCommand = this.executeCommand(`curl ${this.icon_src} -o ${this.icon_dst} --fail --silent --show-error`)
             this.printCommandOutput(downloadCommand)
@@ -111,7 +110,7 @@ class Action{
     run(){
         // Check nonsense inputs
         if(!this.nuspec && !this.csproj){
-            core.setFailed('You did not provide a nuspec or a csproj  file, I have nothing to pack here...')
+            throw new Error('You did not provide a nuspec or a csproj  file, I have nothing to pack here...')
         }
 
         // Retrieve icon
@@ -151,4 +150,8 @@ class Action{
     }
 }
 
-new Action().run()
+try{
+    new Action().run()
+}catch(e){
+    core.setFailed(e.message)
+}
