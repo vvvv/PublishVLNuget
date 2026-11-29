@@ -49,7 +49,7 @@ class Action{
     buildSolutions(do_pack){
         // Iterate over all csproj and build them
         for(const csproj of this.csprojs){
-            console.log('Building project: ${csproj}')
+            console.log(`Building project: ${csproj}`)
             if(do_pack){
                 // Builds the solution and packs the nuget. Package will go next to csproj
                 var buildCommand = this.executeCommand(`msbuild ${csproj} /t:Build /v:m /m /restore /p:Configuration=Release /p:PackageOutputPath=./ /t:Pack`)
