@@ -3,6 +3,7 @@ const spawnSync = require('child_process').spawnSync
 const existsSync = require("fs").existsSync
 const path = require('path')
 const { failureMessage } = require('./command')
+const { selectAuth, requestNugetApiKey } = require('./oidc')
 
 class Action{
     constructor(){
@@ -13,6 +14,7 @@ class Action{
         this.icon_src = core.getInput('icon-src')
         this.icon_dst = core.getInput('icon-dst')
         this.nuget_key = core.getInput('nuget-key')
+        this.nuget_user = core.getInput('nuget-user')
         this.nuget_feed = core.getInput('nuget-feed')
         this.use_symbols = core.getInput('use-symbols')
         this.version = core.getInput('version')
@@ -107,11 +109,18 @@ class Action{
     }
 
     // Runs the job
-    run(){
+    async run(){
         // Check nonsense inputs
         if(!this.nuspec && !this.csproj){
             throw new Error('You did not provide a nuspec or a csproj  file, I have nothing to pack here...')
         }
+
+        const auth = selectAuth({
+            nugetKey: this.nuget_key,
+            nugetUser: this.nuget_user,
+            nugetFeed: this.nuget_feed,
+            env: process.env
+        })
 
         // Retrieve icon
         if(this.icon_src){
@@ -139,7 +148,13 @@ class Action{
         }else{
             core.info('You did not provide any nuspec file, I\'m assuming msbuild created one. Moving on.')
         }
-        
+
+        // The key is valid for 1 hour, so request it after the build
+        if(auth === 'oidc'){
+            core.info('Requesting a short-lived API key from nuget.org')
+            this.nuget_key = await requestNugetApiKey({ user: this.nuget_user, env: process.env, mask: core.setSecret })
+        }
+
         // Push the nuget
         if(this.nuspec){
             this.pushNuget('*.nupkg')
@@ -150,8 +165,4 @@ class Action{
     }
 }
 
-try{
-    new Action().run()
-}catch(e){
-    core.setFailed(e.message)
-}
+new Action().run().catch(e => core.setFailed(e.message))

@@ -15,8 +15,11 @@ inputs:
     description: If you set an external icon source, this should be the full path to the icon, as expected by your nuspec
     required: false
   nuget-key:
-    description: Nuget API Key
-    required: true
+    description: The nuget API key. It is not necessary when nuget-user is set.
+    required: false
+  nuget-user:
+    description: "The nuget.org profile name of the person who made the Trusted Publishing policy. When it is set and nuget-key is empty, the action gets a short-lived API key from nuget.org with GitHub OIDC. The job needs the permission id-token: write. It works only with the nuget.org feed."
+    required: false
   nuget-feed:
     description: Allows to set a custom Nuget feed. If not set, assumes nuget.org default feed
     required: false
