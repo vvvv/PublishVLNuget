@@ -2,6 +2,7 @@ const core = require('@actions/core');
 const spawnSync = require('child_process').spawnSync
 const existsSync = require("fs").existsSync
 const path = require('path')
+const { failureMessage } = require('./command')
 
 class Action{
     constructor(){
@@ -28,16 +29,21 @@ class Action{
     }
 
     
-    // Takes the result of a command, prints its stdout/stderr and fails the job if any stderr
+    // Prints the stdout of a command. Fails the job when the command failed, else prints stderr as a warning
     printCommandOutput(command){
         if(command.stdout){
-            console.log('OK')
             console.log(command.stdout)
         }
-        
-          if(command.stderr){
+
+        const failure = failureMessage(command)
+        if(failure){
             console.log('FAILURE')
-            core.setFailed(command.stderr)
+            core.setFailed(failure)
+        }else{
+            console.log('OK')
+            if(command.stderr){
+                core.warning(command.stderr)
+            }
         }
     }
 
