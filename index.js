@@ -2,6 +2,8 @@ const core = require('@actions/core');
 const spawnSync = require('child_process').spawnSync
 const existsSync = require("fs").existsSync
 const path = require('path')
+const { failureMessage } = require('./command')
+const { selectAuth, requestNugetApiKey } = require('./oidc')
 
 class Action{
     constructor(){
@@ -12,6 +14,7 @@ class Action{
         this.icon_src = core.getInput('icon-src')
         this.icon_dst = core.getInput('icon-dst')
         this.nuget_key = core.getInput('nuget-key')
+        this.nuget_user = core.getInput('nuget-user')
         this.nuget_feed = core.getInput('nuget-feed')
         this.use_symbols = core.getInput('use-symbols')
         this.version = core.getInput('version')
@@ -28,16 +31,21 @@ class Action{
     }
 
     
-    // Takes the result of a command, prints its stdout/stderr and fails the job if any stderr
+    // Prints the stdout of a command. Throws an Error when the command failed, else prints stderr as a warning
     printCommandOutput(command){
         if(command.stdout){
-            console.log('OK')
             console.log(command.stdout)
         }
-        
-          if(command.stderr){
+
+        const failure = failureMessage(command)
+        if(failure){
             console.log('FAILURE')
-            core.setFailed(command.stderr)
+            throw new Error(failure)
+        }else{
+            console.log('OK')
+            if(command.stderr){
+                core.warning(command.stderr)
+            }
         }
     }
 
@@ -49,7 +57,7 @@ class Action{
     buildSolutions(do_pack){
         // Iterate over all csproj and build them
         for(const csproj of this.csprojs){
-            console.log('Building project: ${csproj}')
+            console.log(`Building project: ${csproj}`)
             if(do_pack){
                 // Builds the solution and packs the nuget. Package will go next to csproj
                 var buildCommand = this.executeCommand(`msbuild ${csproj} /t:Build /v:m /m /restore /p:Configuration=Release /p:PackageOutputPath=./ /t:Pack`)
@@ -66,8 +74,7 @@ class Action{
     // Downloads an icon
     downloadIcon(){
         if(!this.icon_dst){
-            core.error('You provided an icon source but no destination, won\'t be able to pack your nuget!')
-            core.setFailed('Please provide a destination for your icon')
+            throw new Error('You provided an icon source but no destination. Please provide a destination for your icon, else the nuget cannot be packed.')
         }else{
             var downloadCommand = this.executeCommand(`curl ${this.icon_src} -o ${this.icon_dst} --fail --silent --show-error`)
             this.printCommandOutput(downloadCommand)
@@ -102,11 +109,18 @@ class Action{
     }
 
     // Runs the job
-    run(){
+    async run(){
         // Check nonsense inputs
         if(!this.nuspec && !this.csproj){
-            core.setFailed('You did not provide a nuspec or a csproj  file, I have nothing to pack here...')
+            throw new Error('You did not provide a nuspec or a csproj  file, I have nothing to pack here...')
         }
+
+        const auth = selectAuth({
+            nugetKey: this.nuget_key,
+            nugetUser: this.nuget_user,
+            nugetFeed: this.nuget_feed,
+            env: process.env
+        })
 
         // Retrieve icon
         if(this.icon_src){
@@ -134,7 +148,13 @@ class Action{
         }else{
             core.info('You did not provide any nuspec file, I\'m assuming msbuild created one. Moving on.')
         }
-        
+
+        // The key is valid for 1 hour, so request it after the build
+        if(auth === 'oidc'){
+            core.info('Requesting a short-lived API key from nuget.org')
+            this.nuget_key = await requestNugetApiKey({ user: this.nuget_user, env: process.env, mask: core.setSecret })
+        }
+
         // Push the nuget
         if(this.nuspec){
             this.pushNuget('*.nupkg')
@@ -145,4 +165,4 @@ class Action{
     }
 }
 
-new Action().run()
+new Action().run().catch(e => core.setFailed(e.message))
